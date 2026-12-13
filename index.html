@@ -22,6 +22,7 @@ header select{background:var(--panel);border:1px solid var(--line);border-radius
 main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
 #stage{padding:16px;display:flex;flex-direction:column;gap:12px}
+#stage>*{flex:none}
 @media(min-width:901px){#stage{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}}
 .vwrap{flex:none;max-height:52vh;width:100%;position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
 #yt,.vwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none}.ytmode #yt,.ytmode iframe{display:block}.ytmode video{display:none}
@@ -166,7 +167,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   </div>
 </dialog>
 
-<script src="lessons.js?v=2"></script>
+<script src="lessons.js?v=3"></script>
 <script>
 {
 const LESSONS=window.LESSONS||[];
@@ -312,8 +313,8 @@ function renderLoop(){
   const [r0,r1]=rng(),d=r1-r0;
   const ls=$('lseg');
   if(loop){ls.hidden=false;ls.style.left=((loop.a-r0)/d*100)+'%';ls.style.width=((loop.b-loop.a)/d*100)+'%';
-    $('loopinfo').textContent='⟲ '+loop.label+' 반복 중 ('+fmt(loop.a)+'–'+fmt(loop.b)+') · '+(done+1)+'번째'+(reps?' / '+reps+'번':'')+(gap?' · 반복 사이 '+gap+'초 쉬기':'');}
-  else{ls.hidden=true;$('loopinfo').textContent=A!=null?'A 지점 '+fmt(A)+' 지정됨. 끝낼 곳에서 B 지점을 누르세요.':''}
+    $('loopinfo').textContent='⟲ '+loop.label+' 반복 중 ('+fmt(loop.a-r0)+'–'+fmt(loop.b-r0)+') · '+(done+1)+'번째'+(reps?' / '+reps+'번':'')+(gap?' · 반복 사이 '+gap+'초 쉬기':'');}
+  else{ls.hidden=true;$('loopinfo').textContent=A!=null?'A 지점 '+fmt(A-r0)+' 지정됨. 끝낼 곳에서 B 지점을 누르세요.':''}
   $('loopSeg').classList.toggle('on',!!loop);
 }
 let A=null;
