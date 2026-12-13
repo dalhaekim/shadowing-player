@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>쉐도잉 플레이어</title>
+<meta name="claude:search" content="A shadowing practice player for language learners. A video plays above a karaoke-style transcript that lights up each word as it is spoken, with a Korean translation and key expressions marked in yellow. Learners change playback speed, loop one sentence or an A to B range with pauses between repeats, and check off expressions they have learned. Dark theme, like a subtitle reel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#161618;--panel:#202023;--line:#2e2e33;--ink:#f4f4f5;--dim:#8a8a93;--mute:#5d5d66;--acc:#f6d36b;--acc2:#ff8a5c;--ok:#7bd88f}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f2ee;--panel:#ffffff;--line:#e2dfd8;--ink:#18181b;--dim:#6b6b73;--mute:#a5a5ad;--acc:#b8860b;--acc2:#d9531e;--ok:#2f9e4f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#1a1a1a;border-color:var(--acc);font-weight:700}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0 auto 0 0;font-weight:800}
+header select{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 10px;max-width:280px}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{padding:16px;display:flex;flex-direction:column;gap:12px}
+@media(min-width:901px){#stage{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}}
+.vwrap{flex:none;max-height:52vh;width:100%;position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+#yt,.vwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none}.ytmode #yt,.ytmode iframe{display:block}.ytmode video{display:none}
+.pick{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--acc);color:#1a1a1a;font-weight:700;cursor:pointer;margin-top:10px}
+video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.empty{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:#ccc;padding:20px;font-size:15px}
+.vwrap.novid .empty{display:grid}
+#chip{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px);pointer-events:none}
+#chip span{background:rgba(20,20,22,.82);color:#fff;border-left:3px solid var(--acc);padding:4px 10px;border-radius:6px;font-size:13px;backdrop-filter:blur(4px)}
+#chip b{color:#f6d36b;margin-right:6px}
+.sub{background:var(--panel);border-radius:14px;padding:18px 18px 16px;min-height:150px}
+.ko{font-size:clamp(20px,3vw,26px);font-weight:800;line-height:1.35;white-space:pre-line;margin-bottom:8px}
+.ko em{font-style:normal;color:var(--acc)}
+.en{font-size:clamp(17px,2.3vw,20px);font-weight:600;line-height:1.5;color:var(--mute)}
+.en .w{transition:color .12s}
+.en .w.said{color:var(--ink)}
+.en .w.now{color:var(--ink);text-decoration:underline 3px var(--acc2);text-underline-offset:5px}
+.en .x{color:color-mix(in srgb,var(--acc) 55%,var(--mute))}
+.en .x.said,.en .x.now{color:var(--acc)}
+.hideko .ko,.hideen .en{filter:blur(7px);opacity:.5}
+.hideko .ko:hover,.hideen .en:hover{filter:none;opacity:1}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar .lab{font-size:13px;color:var(--dim);margin-right:2px}
+.grp{display:flex;gap:4px;flex-wrap:wrap}
+.grp button{min-width:44px;padding:0 8px}
+#play{min-width:84px;font-weight:700}
+#prog{flex:1 1 100%;height:6px;background:var(--line);border-radius:3px;position:relative;cursor:pointer}
+#prog i{position:absolute;left:0;top:0;bottom:0;background:var(--acc2);border-radius:3px}
+#prog s{position:absolute;top:-3px;bottom:-3px;background:color-mix(in srgb,var(--acc) 45%,transparent);border-radius:3px}
+.time{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+#loopinfo{font-size:13px;color:var(--acc);min-height:20px}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:100vh}
+@media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line);min-height:0}}
+.tabs{display:flex;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.tabs button{flex:1}
+#list{padding:8px 10px 40px}
+.seg{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:8px;align-items:start;padding:10px 8px;border-radius:12px;cursor:pointer}
+.seg:hover{background:var(--panel)}
+.seg.cur{background:var(--panel);box-shadow:inset 3px 0 0 var(--acc2)}
+.seg.inloop{box-shadow:inset 3px 0 0 var(--acc)}
+.seg .t{font-size:12px;color:var(--dim);padding-top:3px;font-variant-numeric:tabular-nums}
+.seg .e{font-weight:600;line-height:1.45}
+.seg .k{font-size:14px;color:var(--dim);margin-top:2px}
+.seg .e .x{color:var(--acc)}
+.seg .e .w.now{text-decoration:underline 2px var(--acc2);text-underline-offset:4px}
+.seg button{min-height:40px;padding:0;font-size:18px;line-height:1}
+.exp{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;background:var(--panel)}
+.exp h3{margin:0;font-size:17px;font-weight:800}
+.exp .m{color:var(--ink)}
+.exp .n{font-size:14px;color:var(--dim)}
+.exp .q{font-size:14px;color:var(--dim);grid-column:1/-1;border-left:2px solid var(--line);padding-left:8px;cursor:pointer}
+.exp .q:hover{color:var(--ink)}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-right:6px;vertical-align:2px}
+.tag.must{background:var(--acc);color:#1a1a1a}
+.tag.freq{background:transparent;border:1px solid var(--acc2);color:var(--acc2)}
+.exp .acts{display:flex;flex-direction:column;gap:6px}
+.exp.done{opacity:.55}
+.filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 6px}
+.note{font-size:13px;color:var(--dim);padding:8px 16px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:640px;width:calc(100% - 24px);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 6px;font-size:20px}
+dialog label{display:block;font-weight:700;margin:14px 0 6px;font-size:15px}
+dialog textarea{width:100%;min-height:150px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
+dialog input[type=url]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px}
+dialog p{margin:4px 0;color:var(--dim);font-size:14px}
+#err{color:var(--acc2);font-size:14px;min-height:20px}
+kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>쉐도잉 플레이어</h1>
+  <select id="lesson" aria-label="영상 선택"></select>
+  <button id="openImp">+ 새 영상 불러오기</button>
+</header>
+<main>
+  <section id="stage">
+    <div class="vwrap" id="vwrap">
+      <video id="v" playsinline preload="auto"></video>
+      <div id="chip"></div>
+      <div id="yt"></div>
+      <div class="empty"><div><p id="emptyMsg"></p><label class="pick">영상 파일 고르기<input type="file" id="pickVid" accept="video/*,audio/*" hidden></label></div></div>
+    </div>
+    <div class="sub" id="sub"><div class="ko" id="ko"></div><div class="en" id="en"></div></div>
+    <div class="bar">
+      <div id="prog" title="클릭해서 이동"><s id="lseg" hidden></s><i id="pfill"></i></div>
+      <button id="prev" title="이전 문장 (←)">⏮</button>
+      <button id="play" title="재생/정지 (Space)">▶ 재생</button>
+      <button id="next" title="다음 문장 (→)">⏭</button>
+      <span class="time" id="time">0:00 / 0:00</span>
+    </div>
+    <div class="bar">
+      <span class="lab">속도</span>
+      <div class="grp" id="speeds"></div>
+    </div>
+    <div class="bar">
+      <span class="lab">구간 반복</span>
+      <button id="loopSeg" title="지금 문장 반복 (R)">이 문장</button>
+      <button id="setA">A 지점</button>
+      <button id="setB">B 지점</button>
+      <button id="loopOff">해제</button>
+    </div>
+    <div class="bar">
+      <span class="lab">반복 사이 쉬기</span>
+      <div class="grp" id="gaps"></div>
+      <span class="lab" style="margin-left:8px">횟수</span>
+      <div class="grp" id="reps"></div>
+    </div>
+    <div id="loopinfo"></div>
+    <div class="bar">
+      <span class="lab">자막 가리기</span>
+      <button id="hideKo">한국어</button>
+      <button id="hideEn">영어</button>
+      <span class="lab" style="margin-left:auto"><kbd>Space</kbd> 재생 <kbd>←</kbd><kbd>→</kbd> 문장 <kbd>R</kbd> 반복 <kbd>S</kbd><kbd>D</kbd> 속도</span>
+    </div>
+  </section>
+  <aside>
+    <div class="tabs"><button id="tScript" class="on">스크립트</button><button id="tExp">표현 <span id="expCount"></span></button></div>
+    <div id="list"></div>
+    <p class="note" id="credit"></p>
+  </aside>
+</main>
+
+<dialog id="imp">
+  <h2>새 영상 불러오기</h2>
+  <p>유튜브 링크나 영상(음성) 파일, 그리고 자막을 넣으면 바로 쉐도잉할 수 있어요. 자막은 SRT, VTT, 유튜브 ‘스크립트 표시’에서 복사한 글(시간 + 문장)을 모두 받아요. 제가 만든 레슨 JSON도 붙여 넣을 수 있어요.</p>
+  <label for="fVid">또는 영상·음성 파일</label>
+  <input type="file" id="fVid" accept="video/*,audio/*">
+  <label for="fSub">자막 파일 (선택)</label>
+  <input type="file" id="fSub" accept=".srt,.vtt,.txt,.json">
+  <label for="tSub">또는 자막 붙여넣기</label>
+  <textarea id="tSub" placeholder="0:01&#10;Well, my parents were humiliated&#10;0:05&#10;so regularly in doing their work"></textarea>
+  <label for="ytu">유튜브 링크</label>
+  <input type="url" id="ytu" placeholder="https://www.youtube.com/watch?v=...">
+  <p>링크만 넣어도 재생돼요. 자막은 유튜브 영상 아래 ‘…더보기 → 스크립트 표시’에서 복사해 붙여 넣으면 돼요. 번역과 핵심 표현까지 정리된 레슨은 Claude에게 링크를 보내면 만들어 드려요.</p>
+  <div id="err"></div>
+  <div class="bar" style="justify-content:flex-end;margin-top:10px">
+    <button id="impCancel">취소</button>
+    <button id="impGo" class="on">불러오기</button>
+  </div>
+</dialog>
+
+<script src="lessons.js"></script>
+<script>
+{
+const LESSONS=window.LESSONS||[];
+
+const $=s=>document.getElementById(s);
+const vid=$('v');let yt=null,ytReady=false,mode='file',ytWant=null;
+const v={
+ get currentTime(){return mode==='yt'?(ytReady?yt.getCurrentTime():0):vid.currentTime},
+ set currentTime(t){if(mode==='yt'){ytReady&&yt.seekTo(t,true)}else vid.currentTime=t},
+ get paused(){return mode==='yt'?!(ytReady&&[1,3].includes(yt.getPlayerState())):vid.paused},
+ get duration(){return mode==='yt'?(ytReady?yt.getDuration():0):vid.duration},
+ play(){if(mode==='yt'){ytReady&&yt.playVideo()}else{const p=vid.play();p&&p.catch&&p.catch(()=>{})}},
+ pause(){if(mode==='yt'){ytReady&&yt.pauseVideo()}else vid.pause()},
+ set playbackRate(r){vid.playbackRate=r;if(ytReady)yt.setPlaybackRate(r)}
+};
+function ytLoad(id){
+  mode='yt';ytWant=id;$('vwrap').classList.add('ytmode');
+  if(ytReady){yt.cueVideoById(id);return}
+  if(window.YT&&YT.Player){makeYT();return}
+  if(!document.getElementById('ytapi')){window.onYouTubeIframeAPIReady=makeYT;const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
+}
+function makeYT(){
+  if(yt)return;
+  yt=new YT.Player('yt',{videoId:ytWant,playerVars:{playsinline:1,rel:0,cc_load_policy:0,iv_load_policy:3,origin:location.origin},
+    events:{onReady:()=>{ytReady=true;yt.setPlaybackRate(speed);renderLoop()}}});
+}
+function ytId(u){u=String(u||'').trim();const m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null)}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9'\-]/g,'');
+const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}}};
+
+let L=null,S=[],cur=-1,tab='script',filt='all';
+let loop=null,gap=store.get('sh.gap',0),reps=store.get('sh.reps',0),done=0,waiting=false,timer=0;
+let speed=1,hideKo=false,hideEn=false;
+let learned=store.get('sh.learned',{});
+
+function build(lesson){
+  L=lesson;
+  S=lesson.segs.map((g,i)=>{
+    const words=[];
+    g.c.forEach(([t,txt],j)=>{
+      const nt=j+1<g.c.length?g.c[j+1][0]:g.e-0.15;
+      const ws=txt.split(/\s+/).filter(Boolean);
+      const tot=ws.reduce((a,w)=>a+w.length+1,0);let acc=0;
+      ws.forEach(w=>{words.push({w,t:t+(nt-t)*acc/tot});acc+=w.length+1});
+    });
+    const s=g.c.length?g.c[0][0]:(i?lesson.segs[i-1].e:0);
+    return {i,s,e:g.e,ko:g.ko||'',hi:g.hi||'',words,x:new Set()};
+  });
+  (lesson.exps||[]).forEach((x,k)=>{
+    x.k=k;x.segs=[];
+    const pat=(x.f||x.p).split(/\s+/).map(norm);
+    S.forEach(g=>{
+      const ws=g.words.map(o=>norm(o.w));
+      for(let a=0;a+pat.length<=ws.length;a++){
+        if(pat.every((p,b)=>ws[a+b]===p||ws[a+b].startsWith(p)&&p.length>3)){
+          for(let b=0;b<pat.length;b++)g.x.add(a+b);
+          if(!x.segs.includes(g.i))x.segs.push(g.i);
+          (g.xs=g.xs||[]).includes(k)||g.xs.push(k);
+        }
+      }
+    });
+  });
+  $('credit').textContent=lesson.credit||'';
+  cur=-1;loop=null;done=0;
+  if(ytReady)yt.pauseVideo();
+  if(lesson.yt){vid.pause();vid.removeAttribute('src');$('vwrap').classList.remove('novid');ytLoad(lesson.yt)}
+  else{mode='file';$('vwrap').classList.remove('ytmode');
+    if(lesson.src||lesson.blob){vid.src=lesson.src||lesson.blob;vid.style.objectViewBox=lesson.blob&&lesson.crop||'';$('vwrap').classList.remove('novid')}
+    else{vid.removeAttribute('src');vid.load();$('vwrap').classList.add('novid')}}
+  $('emptyMsg').textContent=lesson.needFile||'이 레슨의 영상 파일을 불러와 주세요.';
+  setSpeed(speed);
+  v.playbackRate=speed;
+  $('expCount').textContent=(lesson.exps||[]).length?'('+lesson.exps.length+')':'';
+  renderList();showSeg(0,true);renderLoop();
+}
+
+function segAt(t){
+  for(let i=S.length-1;i>=0;i--)if(t>=S[i].s-0.05)return i;
+  return 0;
+}
+function enHtml(g,t){
+  return g.words.map((o,j)=>{
+    let c='w';
+    if(t!=null){const nt=j+1<g.words.length?g.words[j+1].t:g.e;if(t>=nt)c+=' said';else if(t>=o.t)c+=' now'}
+    if(g.x.has(j))c+=' x';
+    return '<span class="'+c+'">'+esc(o.w)+'</span>';
+  }).join(' ');
+}
+function koHtml(g){
+  if(!g.hi||!g.ko.includes(g.hi))return esc(g.ko);
+  const [a,...b]=g.ko.split(g.hi);return esc(a)+'<em>'+esc(g.hi)+'</em>'+esc(b.join(g.hi));
+}
+function showSeg(i,force){
+  if(i===cur&&!force)return;
+  const old=document.querySelector('.seg[data-i="'+cur+'"] .e');
+  if(old&&S[cur])old.innerHTML=enHtml(S[cur],null);
+  cur=i;const g=S[i];if(!g)return;
+  $('ko').innerHTML=koHtml(g);
+  $('chip').innerHTML=(g.xs||[]).map(k=>{const x=L.exps[k];return '<span><b>'+(x.t==='must'?'필수':'자주 씀')+'</b>'+esc(x.p)+' · '+esc(x.m)+'</span>'}).join('');
+  document.querySelectorAll('.seg.cur').forEach(n=>n.classList.remove('cur'));
+  const row=document.querySelector('.seg[data-i="'+i+'"]');
+  if(row){row.classList.add('cur');if(tab==='script'&&!v.paused){const r=row.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-20)row.scrollIntoView({block:'center',behavior:'smooth'})}}
+}
+
+function renderList(){
+  const el=$('list');
+  if(tab==='script'){
+    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s)+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
+  }else{
+    const ex=(L.exps||[]);
+    if(!ex.length){el.innerHTML='<p class="note">이 영상에는 정리된 표현이 아직 없어요. 링크나 자막을 대화창에 보내 주시면 핵심 표현을 정리해 드려요.</p>';return}
+    const fb=[['all','전체'],['must','필수'],['freq','자주 씀'],['todo','아직 못 외움']].map(([k,n])=>'<button data-f="'+k+'" class="'+(filt===k?'on':'')+'">'+n+'</button>').join('');
+    const shown=ex.filter(x=>filt==='all'||filt===x.t||filt==='todo'&&!learned[L.id+'|'+x.p]);
+    el.innerHTML='<div class="filters">'+fb+'</div>'+shown.map(x=>{
+      const key=L.id+'|'+x.p,ok=!!learned[key];
+      const q=x.segs.map(i=>'<div class="q" data-go="'+i+'">'+fmt(S[i].s)+' · '+esc(S[i].words.map(o=>o.w).join(' '))+'</div>').join('');
+      return '<div class="exp'+(ok?' done':'')+'"><div><h3><span class="tag '+(x.t==='must'?'must">필수':'freq">자주 씀')+'</span>'+esc(x.p)+'</h3><div class="m">'+esc(x.m)+'</div><div class="n">'+esc(x.n||'')+'</div></div><div class="acts">'+(x.segs.length?'<button data-xl="'+x.k+'" title="이 표현이 나오는 문장 반복">⟲ 반복</button>':'')+'<button data-ok="'+esc(x.p)+'" class="'+(ok?'on':'')+'">'+(ok?'✓ 외움':'외웠어요')+'</button></div>'+q+'</div>';
+    }).join('')||'<p class="note">해당하는 표현이 없어요.</p>';
+  }
+}
+function inLoop(g){return loop&&g.s<loop.b-0.1&&g.e>loop.a+0.1}
+
+function seek(t){clearTimeout(timer);waiting=false;v.currentTime=Math.max(0,t)}
+function play(){v.play()}
+function goSeg(i,autoplay=true){
+  i=Math.max(0,Math.min(S.length-1,i));
+  seek(S[i].s-0.15);showSeg(i);if(autoplay)play();
+}
+function setLoop(a,b,label){
+  if(b<=a+0.2){loop=null}else{loop={a,b,label}}
+  done=0;renderLoop();if(tab==='script')renderList();
+}
+function loopSeg(i,extend){
+  const g=S[i];
+  if(extend&&loop){setLoop(Math.min(loop.a,g.s-0.2),Math.max(loop.b,g.e),'여러 문장')}
+  else setLoop(g.s-0.2,g.e,'문장 '+(i+1));
+  seek(loop?loop.a:g.s);play();
+}
+function renderLoop(){
+  const d=v.duration||(S.length?S[S.length-1].e:1);
+  const ls=$('lseg');
+  if(loop){ls.hidden=false;ls.style.left=(loop.a/d*100)+'%';ls.style.width=((loop.b-loop.a)/d*100)+'%';
+    $('loopinfo').textContent='⟲ '+loop.label+' 반복 중 ('+fmt(loop.a)+'–'+fmt(loop.b)+') · '+(done+1)+'번째'+(reps?' / '+reps+'번':'')+(gap?' · 반복 사이 '+gap+'초 쉬기':'');}
+  else{ls.hidden=true;$('loopinfo').textContent=A!=null?'A 지점 '+fmt(A)+' 지정됨. 끝낼 곳에서 B 지점을 누르세요.':''}
+  $('loopSeg').classList.toggle('on',!!loop);
+}
+let A=null;
+
+function tick(){
+  const t=v.currentTime;
+  if(loop&&!waiting&&!v.paused&&t>=loop.b){
+    done++;
+    if(reps&&done>=reps){v.pause();done=0;renderLoop();$('loopinfo').textContent+=' · 완료';}
+    else if(gap){waiting=true;v.pause();renderLoop();timer=setTimeout(()=>{waiting=false;v.currentTime=loop?loop.a:t;play()},gap*1000)}
+    else{v.currentTime=loop.a;renderLoop()}
+  }
+  if(S.length){
+    const i=segAt(t);showSeg(i);
+    $('en').innerHTML=enHtml(S[i],t);
+    const row=document.querySelector('.seg[data-i="'+i+'"] .e');
+    if(row&&!v.paused)row.innerHTML=enHtml(S[i],t).replace(/ said/g,'');
+  }
+  const lab=(v.paused&&!waiting)?'▶ 재생':'❚❚ 정지';if($('play').textContent!==lab)$('play').textContent=lab;
+  const d=v.duration||0;
+  $('pfill').style.width=(d?t/d*100:0)+'%';
+  $('time').textContent=fmt(t)+' / '+fmt(d);
+  requestAnimationFrame(tick);
+}
+
+const SP_FILE=[0.5,0.6,0.75,0.9,1,1.25],SP_YT=[0.5,0.75,1,1.25];let SPEEDS=SP_FILE;
+function setSpeed(s){SPEEDS=mode==='yt'?SP_YT:SP_FILE;if(!SPEEDS.includes(s))s=SPEEDS.reduce((a,b)=>Math.abs(b-s)<Math.abs(a-s)?b:a);speed=s;v.playbackRate=s;$('speeds').innerHTML=SPEEDS.map(x=>'<button data-s="'+x+'" class="'+(x===s?'on':'')+'">'+x+'×</button>').join('')}
+function setGap(g){gap=g;store.set('sh.gap',g);$('gaps').innerHTML=[0,1,2,3,5].map(x=>'<button data-g="'+x+'" class="'+(x===g?'on':'')+'">'+(x?x+'초':'없음')+'</button>').join('');renderLoop()}
+function setReps(r){reps=r;store.set('sh.reps',r);done=0;$('reps').innerHTML=[0,3,5,10].map(x=>'<button data-r="'+x+'" class="'+(x===r?'on':'')+'">'+(x?x+'번':'계속')+'</button>').join('');renderLoop()}
+
+/* events */
+$('play').onclick=()=>{if(waiting){clearTimeout(timer);waiting=false}v.paused?play():v.pause()};
+vid.addEventListener('loadedmetadata',renderLoop);
+$('pickVid').onchange=e=>{const f=e.target.files[0];if(!f)return;L.blob=URL.createObjectURL(f);build(L)};
+$('prev').onclick=()=>goSeg(v.currentTime-S[cur].s>1.2?cur:cur-1);
+$('next').onclick=()=>goSeg(cur+1);
+$('prog').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();if(v.duration)seek((e.clientX-r.left)/r.width*v.duration)};
+$('speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b)setSpeed(+b.dataset.s)};
+$('gaps').onclick=e=>{const b=e.target.closest('[data-g]');if(b)setGap(+b.dataset.g)};
+$('reps').onclick=e=>{const b=e.target.closest('[data-r]');if(b)setReps(+b.dataset.r)};
+$('loopSeg').onclick=()=>loop?setLoop(0,0):loopSeg(cur);
+$('setA').onclick=()=>{A=v.currentTime;loop=null;renderLoop()};
+$('setB').onclick=()=>{if(A==null){A=0}const b=v.currentTime;setLoop(Math.min(A,b),Math.max(A,b),'A–B 구간');A=null;if(loop){seek(loop.a);play()}};
+$('loopOff').onclick=()=>{A=null;setLoop(0,0);clearTimeout(timer);waiting=false};
+$('hideKo').onclick=e=>{hideKo=!hideKo;e.target.classList.toggle('on',hideKo);$('sub').classList.toggle('hideko',hideKo)};
+$('hideEn').onclick=e=>{hideEn=!hideEn;e.target.classList.toggle('on',hideEn);$('sub').classList.toggle('hideen',hideEn)};
+$('tScript').onclick=()=>{tab='script';$('tScript').classList.add('on');$('tExp').classList.remove('on');renderList();showSeg(cur,true)};
+$('tExp').onclick=()=>{tab='exp';$('tExp').classList.add('on');$('tScript').classList.remove('on');renderList()};
+$('list').onclick=e=>{
+  const lb=e.target.closest('[data-loop]');if(lb){e.stopPropagation();loopSeg(+lb.dataset.loop,e.shiftKey);return}
+  const f=e.target.closest('[data-f]');if(f){filt=f.dataset.f;renderList();return}
+  const ok=e.target.closest('[data-ok]');if(ok){const k=L.id+'|'+ok.dataset.ok;learned[k]?delete learned[k]:learned[k]=1;store.set('sh.learned',learned);renderList();return}
+  const xl=e.target.closest('[data-xl]');if(xl){const x=L.exps[+xl.dataset.xl];loopSeg(x.segs[0]);return}
+  const q=e.target.closest('[data-go]');if(q){goSeg(+q.dataset.go);return}
+  const row=e.target.closest('.seg');if(row)goSeg(+row.dataset.i);
+};
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select,dialog'))return;
+  if(e.code==='Space'){e.preventDefault();$('play').click()}
+  else if(e.key==='ArrowLeft'){e.preventDefault();$('prev').click()}
+  else if(e.key==='ArrowRight'){e.preventDefault();$('next').click()}
+  else if(e.key==='r'||e.key==='R')$('loopSeg').click();
+  else if(e.key==='s'||e.key==='S'){const i=SPEEDS.indexOf(speed);setSpeed(SPEEDS[Math.max(0,i-1)])}
+  else if(e.key==='d'||e.key==='D'){const i=SPEEDS.indexOf(speed);setSpeed(SPEEDS[Math.min(SPEEDS.length-1,i+1)])}
+});
+
+/* import */
+function ts(x){x=x.trim().replace(',','.');const p=x.split(':').map(Number);return p.reduce((a,n)=>a*60+n,0)}
+function parseSubs(txt){
+  txt=txt.replace(/\r/g,'').trim();
+  if(txt.startsWith('{')){const j=JSON.parse(txt);if(!j.segs)throw new Error('레슨 JSON에 segs가 없어요');return {json:j}}
+  const out=[];
+  const cue=/(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*((\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})/;
+  if(cue.test(txt)){
+    txt.split(/\n\s*\n/).forEach(b=>{
+      const ls=b.split('\n');const k=ls.findIndex(l=>l.includes('-->'));if(k<0)return;
+      const [a,c]=ls[k].split('-->');const text=ls.slice(k+1).join(' ').replace(/<[^>]+>/g,'').trim();
+      if(text)out.push({s:ts(a),e:ts(c.trim().split(/\s/)[0]),text});
+    });
+  }else{
+    const ls=txt.split('\n').map(l=>l.trim()).filter(Boolean);let t=null,buf=[];
+    const flush=()=>{if(t!=null&&buf.length)out.push({s:t,text:buf.join(' ')});buf=[]};
+    ls.forEach(l=>{const m=l.match(/^\[?((\d{1,2}:)?\d{1,2}:\d{2})\]?\s*(.*)$/);if(m){flush();t=ts(m[1]);if(m[3])buf.push(m[3])}else buf.push(l)});
+    flush();
+    out.forEach((o,i)=>o.e=i+1<out.length?out[i+1].s:o.s+5);
+  }
+  if(!out.length)throw new Error('자막에서 시간을 찾지 못했어요. SRT, VTT, 또는 “0:01 문장” 형식인지 확인해 주세요.');
+  return {segs:out.map(o=>({e:o.e,ko:'',c:[[o.s,o.text.replace(/\s+/g,' ')]]}))};
+}
+$('openImp').onclick=()=>{$('err').textContent='';$('imp').showModal()};
+$('impCancel').onclick=()=>$('imp').close();
+$('fSub').onchange=async e=>{const f=e.target.files[0];if(f)$('tSub').value=await f.text()};
+$('impGo').onclick=()=>{
+  try{
+    const f=$('fVid').files[0],txt=$('tSub').value,yu=$('ytu').value.trim(),yid=ytId(yu);
+    if(yu&&!yid)throw new Error('유튜브 링크에서 영상 id를 찾지 못했어요.');
+    if(!f&&!yid&&!txt.trim())throw new Error('유튜브 링크, 영상 파일, 자막 중 하나는 넣어 주세요.');
+    let lesson;
+    if(txt.trim()){const r=parseSubs(txt);lesson=r.json?r.json:{segs:r.segs,exps:[]}}
+    else lesson={segs:[{e:9999,ko:'',c:[[0,'(자막 없음)']]}],exps:[]};
+    lesson.id=lesson.id||'import-'+Date.now();
+    lesson.title=lesson.title||(f?f.name:yid?'유튜브 '+yid:'불러온 자막');
+    lesson.src=null;if(f)lesson.blob=URL.createObjectURL(f);if(yid&&!f)lesson.yt=yid;
+    lesson.credit=lesson.credit||(yu?'원본 링크: '+yu:'');
+    LESSONS.push(lesson);fillSel();$('lesson').value=lesson.id;build(lesson);$('imp').close();
+  }catch(err){$('err').textContent=err.message}
+};
+function fillSel(){$('lesson').innerHTML=LESSONS.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join('')}
+$('lesson').onchange=e=>{const l=LESSONS.find(l=>l.id===e.target.value);try{history.replaceState(null,'','#'+l.id)}catch(err){}build(l)};
+
+fillSel();setSpeed(1);setGap(gap);setReps(reps);
+const first=LESSONS.find(l=>'#'+l.id===location.hash)||LESSONS[LESSONS.length-1];$('lesson').value=first.id;build(first);requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
