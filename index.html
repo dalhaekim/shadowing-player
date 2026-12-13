@@ -172,7 +172,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
 const LESSONS=window.LESSONS||[];
 
 const $=s=>document.getElementById(s);
-const vid=$('v');let yt=null,ytReady=false,mode='file',ytWant=null;
+const vid=$('v');let yt=null,ytReady=false,mode='file',ytWant=null,ytStart=0;
 const v={
  get currentTime(){return mode==='yt'?(ytReady?yt.getCurrentTime():0):vid.currentTime},
  set currentTime(t){if(mode==='yt'){ytReady&&yt.seekTo(t,true)}else vid.currentTime=t},
@@ -182,15 +182,15 @@ const v={
  pause(){if(mode==='yt'){ytReady&&yt.pauseVideo()}else vid.pause()},
  set playbackRate(r){vid.playbackRate=r;if(ytReady)yt.setPlaybackRate(r)}
 };
-function ytLoad(id){
-  mode='yt';ytWant=id;$('vwrap').classList.add('ytmode');
-  if(ytReady){yt.cueVideoById(id);return}
+function ytLoad(id,start){
+  mode='yt';ytWant=id;ytStart=Math.max(0,Math.floor(start||0));$('vwrap').classList.add('ytmode');
+  if(ytReady){yt.cueVideoById({videoId:id,startSeconds:ytStart});return}
   if(window.YT&&YT.Player){makeYT();return}
   if(!document.getElementById('ytapi')){window.onYouTubeIframeAPIReady=makeYT;const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
 }
 function makeYT(){
   if(yt)return;
-  yt=new YT.Player('yt',{videoId:ytWant,playerVars:{playsinline:1,rel:0,cc_load_policy:0,iv_load_policy:3,origin:location.origin},
+  yt=new YT.Player('yt',{videoId:ytWant,playerVars:{start:ytStart,playsinline:1,rel:0,cc_load_policy:0,iv_load_policy:3,origin:location.origin},
     events:{onReady:()=>{ytReady=true;yt.setPlaybackRate(speed);renderLoop()}}});
 }
 function ytId(u){u=String(u||'').trim();const m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null)}
@@ -234,7 +234,7 @@ function build(lesson){
   $('credit').textContent=lesson.credit||'';
   cur=-1;loop=null;done=0;
   if(ytReady)yt.pauseVideo();
-  if(lesson.yt){vid.pause();vid.removeAttribute('src');$('vwrap').classList.remove('novid');ytLoad(lesson.yt)}
+  if(lesson.yt){vid.pause();vid.removeAttribute('src');$('vwrap').classList.remove('novid');ytLoad(lesson.yt,lesson.clip&&S.length?S[0].s-1:0)}
   else{mode='file';$('vwrap').classList.remove('ytmode');
     if(lesson.src||lesson.blob){vid.src=lesson.src||lesson.blob;vid.style.objectViewBox=lesson.blob&&lesson.crop||'';$('vwrap').classList.remove('novid')}
     else{vid.removeAttribute('src');vid.load();$('vwrap').classList.add('novid')}}
@@ -245,6 +245,7 @@ function build(lesson){
   renderList();showSeg(0,true);renderLoop();
 }
 
+function rng(){if(L&&L.clip&&S.length)return [Math.max(0,S[0].s-1),S[S.length-1].e+1];return [0,v.duration||(S.length?S[S.length-1].e:1)]}
 function segAt(t){
   for(let i=S.length-1;i>=0;i--)if(t>=S[i].s-0.05)return i;
   return 0;
@@ -276,7 +277,7 @@ function showSeg(i,force){
 function renderList(){
   const el=$('list');
   if(tab==='script'){
-    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s)+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
+    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s-(L.clip?rng()[0]:0))+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
   }else{
     const ex=(L.exps||[]);
     if(!ex.length){el.innerHTML='<p class="note">이 영상에는 정리된 표현이 아직 없어요. 링크나 자막을 대화창에 보내 주시면 핵심 표현을 정리해 드려요.</p>';return}
@@ -284,7 +285,7 @@ function renderList(){
     const shown=ex.filter(x=>filt==='all'||filt===x.t||filt==='todo'&&!learned[L.id+'|'+x.p]);
     el.innerHTML='<div class="filters">'+fb+'</div>'+shown.map(x=>{
       const key=L.id+'|'+x.p,ok=!!learned[key];
-      const q=x.segs.map(i=>'<div class="q" data-go="'+i+'">'+fmt(S[i].s)+' · '+esc(S[i].words.map(o=>o.w).join(' '))+'</div>').join('');
+      const q=x.segs.map(i=>'<div class="q" data-go="'+i+'">'+fmt(S[i].s-(L.clip?rng()[0]:0))+' · '+esc(S[i].words.map(o=>o.w).join(' '))+'</div>').join('');
       return '<div class="exp'+(ok?' done':'')+'"><div><h3><span class="tag '+(x.t==='must'?'must">필수':'freq">자주 씀')+'</span>'+esc(x.p)+'</h3><div class="m">'+esc(x.m)+'</div><div class="n">'+esc(x.n||'')+'</div></div><div class="acts">'+(x.segs.length?'<button data-xl="'+x.k+'" title="이 표현이 나오는 문장 반복">⟲ 반복</button>':'')+'<button data-ok="'+esc(x.p)+'" class="'+(ok?'on':'')+'">'+(ok?'✓ 외움':'외웠어요')+'</button></div>'+q+'</div>';
     }).join('')||'<p class="note">해당하는 표현이 없어요.</p>';
   }
@@ -308,9 +309,9 @@ function loopSeg(i,extend){
   seek(loop?loop.a:g.s);play();
 }
 function renderLoop(){
-  const d=v.duration||(S.length?S[S.length-1].e:1);
+  const [r0,r1]=rng(),d=r1-r0;
   const ls=$('lseg');
-  if(loop){ls.hidden=false;ls.style.left=(loop.a/d*100)+'%';ls.style.width=((loop.b-loop.a)/d*100)+'%';
+  if(loop){ls.hidden=false;ls.style.left=((loop.a-r0)/d*100)+'%';ls.style.width=((loop.b-loop.a)/d*100)+'%';
     $('loopinfo').textContent='⟲ '+loop.label+' 반복 중 ('+fmt(loop.a)+'–'+fmt(loop.b)+') · '+(done+1)+'번째'+(reps?' / '+reps+'번':'')+(gap?' · 반복 사이 '+gap+'초 쉬기':'');}
   else{ls.hidden=true;$('loopinfo').textContent=A!=null?'A 지점 '+fmt(A)+' 지정됨. 끝낼 곳에서 B 지점을 누르세요.':''}
   $('loopSeg').classList.toggle('on',!!loop);
@@ -333,8 +334,9 @@ function tick(){
   }
   const lab=(v.paused&&!waiting)?'▶ 재생':'❚❚ 정지';if($('play').textContent!==lab)$('play').textContent=lab;
   const d=v.duration||0;
-  $('pfill').style.width=(d?t/d*100:0)+'%';
-  $('time').textContent=fmt(t)+' / '+fmt(d);
+  const [r0,r1]=rng();
+  $('pfill').style.width=Math.min(100,Math.max(0,(t-r0)/(r1-r0)*100))+'%';
+  $('time').textContent=L&&L.clip?fmt(t-r0)+' / '+fmt(r1-r0):fmt(t)+' / '+fmt(d);
   requestAnimationFrame(tick);
 }
 
@@ -349,7 +351,7 @@ vid.addEventListener('loadedmetadata',renderLoop);
 $('pickVid').onchange=e=>{const f=e.target.files[0];if(!f)return;L.blob=URL.createObjectURL(f);build(L)};
 $('prev').onclick=()=>goSeg(v.currentTime-S[cur].s>1.2?cur:cur-1);
 $('next').onclick=()=>goSeg(cur+1);
-$('prog').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();if(v.duration)seek((e.clientX-r.left)/r.width*v.duration)};
+$('prog').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const [r0,r1]=rng();seek(r0+(e.clientX-r.left)/r.width*(r1-r0))};
 $('speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b)setSpeed(+b.dataset.s)};
 $('gaps').onclick=e=>{const b=e.target.closest('[data-g]');if(b)setGap(+b.dataset.g)};
 $('reps').onclick=e=>{const b=e.target.closest('[data-r]');if(b)setReps(+b.dataset.r)};
