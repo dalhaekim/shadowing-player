@@ -460,10 +460,12 @@ function selInfo(){
   const ws=g.words.slice(sel.j0,sel.j1+1),text=ws.map(o=>o.w).join(' ').replace(/[.,?!]+$/,'');
   const a=ws[0].t-0.12,b=(sel.j1+1<g.words.length?g.words[sel.j1+1].t:Math.min(g.e,ws[ws.length-1].t+0.6))+0.12;
   const gl=L.gloss||{},key=w=>w.toLowerCase().replace(/[^a-z'\-]/g,'');
-  let mean=ws.map(o=>gl[key(o.w)]).filter(Boolean).join(' / ');
+  let mean=ws.length===1?(gl[key(ws[0].w)]||''):ws.map(o=>gl[key(o.w)]?o.w.replace(/[.,?!]+$/,'')+' '+gl[key(o.w)].split(';')[0]:'').filter(Boolean).join(' · ');
+  const ctx=ws.length>1?'문장 뜻: '+g.ko.replace(/\n/g,' '):'';
   const hit=(g.sp||[]).find(s=>s.a<=sel.j1&&s.b>=sel.j0);let extra='';
   if(hit){const x=L.exps[hit.k];extra=(x.t==='must'?'필수 표현 · ':'자주 쓰는 표현 · ')+x.p+' = '+x.m+(x.n?' ('+x.n+')':'')}
   let kind=ws.length>1?'구':'단어';if(chunk&&g.k&&g.k.includes(sel.j0)&&(sel.j1+1===g.words.length||g.k.includes(sel.j1+1))){kind='발화 묶음';const c=ckOf(g,sel.j0);if(g.kt[c]&&sel.j1===ckRange(g,c)[1])extra=(extra?extra+'\n':'')+'🔗 발음: '+g.kt[c]}
+  if(ctx)extra=ctx+(extra?'\n'+extra:'');
   return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind};
 }
 let popReps=0;
