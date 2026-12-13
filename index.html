@@ -87,6 +87,22 @@ aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-h
 .exp.done{opacity:.55}
 .filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 6px}
 .note{font-size:13px;color:var(--dim);padding:8px 16px}
+
+.seg .e .w{cursor:pointer;border-radius:4px}
+.seg .e .w:hover{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.w.sel{outline:2px solid var(--acc);outline-offset:1px}
+.seg.selrow{outline:2px solid var(--acc);outline-offset:-2px}
+#pop{position:fixed;z-index:30;width:min(340px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+#pop[hidden]{display:none}
+#pop .pt{font-weight:800;font-size:18px;padding-right:36px}
+#pop .pm{margin:4px 0 2px}
+#pop .px{font-size:13px;color:var(--dim)}
+#pop .pb{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+#pop .pb button{min-width:44px;padding:0 10px}
+#pop .close{position:absolute;right:8px;top:8px;min-height:36px;min-width:36px;padding:0;border:0;background:transparent;font-size:18px}
+.nt{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 6px;background:var(--panel);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.nt b{font-size:17px}.nt .m{color:var(--ink)}.nt .s{font-size:13px;color:var(--dim)}
+.nt .acts{display:flex;gap:6px;align-items:start}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:640px;width:calc(100% - 24px);padding:20px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin:0 0 6px;font-size:20px}
@@ -153,12 +169,13 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
     </div>
   </section>
   <aside>
-    <div class="tabs"><button id="tScript" class="on">스크립트</button><button id="tExp">표현 <span id="expCount"></span></button></div>
+    <div class="tabs"><button id="tScript" class="on">스크립트</button><button id="tExp">표현 <span id="expCount"></span></button><button id="tNote">노트 <span id="noteCount"></span></button></div>
     <div id="list"></div>
     <p class="note" id="credit"></p>
   </aside>
 </main>
 
+<div id="pop" hidden></div>
 <dialog id="imp">
   <h2>새 영상 불러오기</h2>
   <p>유튜브 링크나 영상(음성) 파일, 그리고 자막을 넣으면 바로 쉐도잉할 수 있어요. 자막은 SRT, VTT, 유튜브 ‘스크립트 표시’에서 복사한 글(시간 + 문장)을 모두 받아요. 제가 만든 레슨 JSON도 붙여 넣을 수 있어요.</p>
@@ -178,7 +195,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   </div>
 </dialog>
 
-<script src="lessons.js?v=4"></script>
+<script src="lessons.js?v=5"></script>
 <script>
 {
 const LESSONS=window.LESSONS||[];
@@ -219,7 +236,8 @@ const norm=s=>s.toLowerCase().replace(/[^a-z0-9'\-]/g,'');
 const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}}};
 
-let L=null,S=[],cur=-1,tab='script',filt='all';
+let L=null,S=[],cur=-1,tab='script',filt='all',sel=null;
+let notes=store.get('sh.notes',[]);
 let loop=null,gap=store.get('sh.gap',0),reps=store.get('sh.reps',0),done=0,waiting=false,timer=0;
 let speed=1,hideKo=false,hideEn=false;
 let learned=store.get('sh.learned',{});
@@ -245,6 +263,7 @@ function build(lesson){
       for(let a=0;a+pat.length<=ws.length;a++){
         if(pat.every((p,b)=>ws[a+b]===p||ws[a+b].startsWith(p)&&p.length>3)){
           for(let b=0;b<pat.length;b++)g.x.add(a+b);
+          (g.sp=g.sp||[]).push({k,a,b:a+pat.length-1});
           if(!x.segs.includes(g.i))x.segs.push(g.i);
           (g.xs=g.xs||[]).includes(k)||g.xs.push(k);
         }
@@ -252,7 +271,7 @@ function build(lesson){
     });
   });
   $('credit').textContent=lesson.credit||'';
-  cur=-1;loop=null;done=0;
+  cur=-1;loop=null;done=0;sel=null;$('pop').hidden=true;
   if(ytReady)yt.pauseVideo();
   if(lesson.yt){vid.pause();vid.removeAttribute('src');$('vwrap').classList.remove('novid');ytLoad(lesson.yt,lesson.clip&&S.length?S[0].s-1:0)}
   else{mode='file';$('vwrap').classList.remove('ytmode');
@@ -276,7 +295,8 @@ function enHtml(g,t){
     let c='w';
     if(t!=null){const nt=j+1<g.words.length?g.words[j+1].t:Math.min(g.e,o.t+0.7);if(t>=nt)c+=' said';else if(t>=o.t)c+=' now'}
     if(g.x.has(j))c+=' x';
-    return '<span class="'+c+'">'+esc(o.w)+'</span>';
+    if(sel&&sel.i===g.i&&sel.j0!=null&&j>=sel.j0&&j<=sel.j1)c+=' sel';
+    return '<span class="'+c+'" data-j="'+j+'">'+esc(o.w)+'</span>';
   }).join(' ');
 }
 function koHtml(g){
@@ -298,7 +318,9 @@ function showSeg(i,force){
 function renderList(){
   const el=$('list');
   if(tab==='script'){
-    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s-(L.clip?rng()[0]:0))+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
+    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+(sel&&sel.i===g.i&&sel.j0==null?' selrow':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s-(L.clip?rng()[0]:0))+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
+  }else if(tab==='note'){
+    renderNotes();
   }else{
     const ex=(L.exps||[]);
     if(!ex.length){el.innerHTML='<p class="note">이 영상에는 정리된 표현이 아직 없어요. 링크나 자막을 대화창에 보내 주시면 핵심 표현을 정리해 드려요.</p>';return}
@@ -388,16 +410,83 @@ $('shLate').onclick=()=>{setShift(shift-0.1);lastKey=''};
 $('loopOff').onclick=()=>{A=null;setLoop(0,0);clearTimeout(timer);waiting=false};
 $('hideKo').onclick=e=>{hideKo=!hideKo;e.target.classList.toggle('on',hideKo);$('sub').classList.toggle('hideko',hideKo)};
 $('hideEn').onclick=e=>{hideEn=!hideEn;e.target.classList.toggle('on',hideEn);$('sub').classList.toggle('hideen',hideEn)};
-$('tScript').onclick=()=>{tab='script';$('tScript').classList.add('on');$('tExp').classList.remove('on');renderList();showSeg(cur,true)};
-$('tExp').onclick=()=>{tab='exp';$('tExp').classList.add('on');$('tScript').classList.remove('on');renderList()};
+function setTab(t){tab=t;['Script','Exp','Note'].forEach(n=>$('t'+n).classList.toggle('on',t===n.toLowerCase()));hidePop();renderList();if(t==='script')showSeg(cur,true)}
+$('tScript').onclick=()=>setTab('script');$('tExp').onclick=()=>setTab('exp');$('tNote').onclick=()=>setTab('note');
 $('list').onclick=e=>{
   const lb=e.target.closest('[data-loop]');if(lb){e.stopPropagation();loopSeg(+lb.dataset.loop,e.shiftKey);return}
   const f=e.target.closest('[data-f]');if(f){filt=f.dataset.f;renderList();return}
   const ok=e.target.closest('[data-ok]');if(ok){const k=L.id+'|'+ok.dataset.ok;learned[k]?delete learned[k]:learned[k]=1;store.set('sh.learned',learned);renderList();return}
   const xl=e.target.closest('[data-xl]');if(xl){const x=L.exps[+xl.dataset.xl];loopSeg(x.segs[0]);return}
   const q=e.target.closest('[data-go]');if(q){goSeg(+q.dataset.go);return}
-  const row=e.target.closest('.seg');if(row)goSeg(+row.dataset.i);
+  const nb=e.target.closest('[data-n]');if(nb){noteAct(nb.dataset.a,+nb.dataset.n);return}
+  if(e.target.closest('#copyNotes')){copyNotes();return}
+  const row=e.target.closest('.seg');if(!row)return;
+  const i=+row.dataset.i,w=e.target.closest('.w');
+  if(w){const j=+w.dataset.j;
+    if(e.shiftKey&&sel&&sel.i===i&&sel.j0!=null)sel={i,j0:Math.min(sel.j0,j),j1:Math.max(sel.j1,j)};
+    else sel={i,j0:j,j1:j};
+  }else sel={i,j0:null,j1:null};
+  pick();
 };
+function selInfo(){
+  const g=S[sel.i];
+  if(sel.j0==null)return {text:g.words.map(o=>o.w).join(' '),mean:g.ko.replace(/\n/g,' '),a:g.s-0.2,b:g.e,kind:'문장'};
+  const ws=g.words.slice(sel.j0,sel.j1+1),text=ws.map(o=>o.w).join(' ').replace(/[.,?!]+$/,'');
+  const a=ws[0].t-0.12,b=(sel.j1+1<g.words.length?g.words[sel.j1+1].t:Math.min(g.e,ws[ws.length-1].t+0.6))+0.12;
+  const gl=L.gloss||{},key=w=>w.toLowerCase().replace(/[^a-z'\-]/g,'');
+  let mean=ws.map(o=>gl[key(o.w)]).filter(Boolean).join(' / ');
+  const hit=(g.sp||[]).find(s=>s.a<=sel.j1&&s.b>=sel.j0);let extra='';
+  if(hit){const x=L.exps[hit.k];extra=(x.t==='must'?'필수 표현 · ':'자주 쓰는 표현 · ')+x.p+' = '+x.m+(x.n?' ('+x.n+')':'')}
+  return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind:ws.length>1?'구':'단어'};
+}
+let popReps=0;
+function pick(){
+  const s=selInfo();
+  setLoop(s.a,s.b,s.kind+' “'+(s.text.length>24?s.text.slice(0,24)+'…':s.text)+'”');
+  seek(loop?loop.a:s.a);play();
+  showPop(s);
+}
+function anchorEl(){const row=document.querySelector('.seg[data-i="'+sel.i+'"]');if(row&&sel.j0!=null){const w=row.querySelector('.w[data-j="'+sel.j0+'"]');if(w)return w}return row}
+function showPop(s){
+  const anchor=anchorEl();if(!anchor)return;
+  const p=$('pop');p.hidden=false;
+  const saved=notes.some(n=>n.lid===L.id&&n.text===s.text);
+  p.innerHTML='<button class="close" id="popX" aria-label="닫기">✕</button><div class="px">'+s.kind+(s.kind!=='문장'?' · Shift+클릭으로 범위 넓히기':'')+'</div><div class="pt">'+esc(s.text)+'</div><div class="pm">'+esc(s.mean)+'</div>'+(s.extra?'<div class="px">'+esc(s.extra)+'</div>':'')+
+   '<div class="pb"><span class="px">반복</span>'+[1,3,5,0].map(n=>'<button data-pr="'+n+'" class="'+(reps===n?'on':'')+'">'+(n?n+'번':'계속')+'</button>').join('')+'</div>'+
+   '<div class="pb"><button id="popPlay">⟲ 다시</button><button id="popTts" title="기계 음성으로 듣기">🔊 발음</button><button id="popSave" class="'+(saved?'on':'')+'">'+(saved?'★ 저장됨':'☆ 노트에 저장')+'</button></div>';
+  const r=anchor.getBoundingClientRect(),W=Math.min(340,innerWidth-24);
+  let x=Math.min(Math.max(12,r.left),innerWidth-W-12),y=r.bottom+6;
+  p.style.left=x+'px';p.style.top=y+'px';
+  const ph=p.offsetHeight;if(y+ph>innerHeight-8)p.style.top=Math.max(8,r.top-ph-6)+'px';
+  $('popX').onclick=hidePop;
+  $('popPlay').onclick=()=>{done=0;seek(loop?loop.a:s.a);play()};
+  $('popTts').onclick=()=>speak(s.text);
+  $('popSave').onclick=()=>{if(!notes.some(n=>n.lid===L.id&&n.text===s.text)){notes.unshift({id:Date.now(),lid:L.id,title:L.title,text:s.text,mean:s.mean,extra:s.extra||'',a:s.a,b:s.b,kind:s.kind});store.set('sh.notes',notes);updNoteCount()}showPop(s)};
+  p.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>{setReps(+b.dataset.pr);done=0;seek(loop?loop.a:s.a);play();showPop(s)});
+}
+function hidePop(){$('pop').hidden=true;if(sel){sel=null;lastKey='';if(tab==='script'){document.querySelectorAll('.w.sel').forEach(n=>n.classList.remove('sel'));document.querySelectorAll('.selrow').forEach(n=>n.classList.remove('selrow'))}}}
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=0.85;speechSynthesis.speak(u)}catch(e){}}
+function updNoteCount(){$('noteCount').textContent=notes.length?'('+notes.length+')':''}
+function renderNotes(){
+  const el=$('list');
+  if(!notes.length){el.innerHTML='<p class="note">아직 저장한 노트가 없어요. 스크립트에서 단어나 문장을 누르고 ☆ 노트에 저장을 눌러 보세요.</p>';return}
+  el.innerHTML='<div class="filters"><button id="copyNotes">노트 전체 복사</button></div>'+notes.map(n=>'<div class="nt"><div><b>'+esc(n.text)+'</b><div class="m">'+esc(n.mean)+'</div>'+(n.extra?'<div class="s">'+esc(n.extra)+'</div>':'')+'<div class="s">'+esc(n.kind)+' · '+esc(n.title)+'</div></div><div class="acts"><button data-a="play" data-n="'+n.id+'" title="영상에서 듣기">▶</button><button data-a="tts" data-n="'+n.id+'" title="기계 음성">🔊</button><button data-a="del" data-n="'+n.id+'" title="지우기">✕</button></div></div>').join('')+'<p class="note">노트는 이 브라우저에 저장돼요. 다른 기기에서는 보이지 않아요.</p>';
+}
+function noteAct(a,id){
+  const n=notes.find(x=>x.id===id);if(!n)return;
+  if(a==='del'){notes=notes.filter(x=>x.id!==id);store.set('sh.notes',notes);updNoteCount();renderNotes();return}
+  if(a==='tts'){speak(n.text);return}
+  if(a==='play'){
+    if(!L||L.id!==n.lid){const l=LESSONS.find(x=>x.id===n.lid);if(!l)return;$('lesson').value=l.id;build(l)}
+    setLoop(n.a,n.b,'노트 “'+(n.text.length>24?n.text.slice(0,24)+'…':n.text)+'”');
+    const go=()=>{seek(n.a);play()};if(mode==='yt'&&!ytReady)setTimeout(go,1500);else go();
+  }
+}
+function copyNotes(){
+  const t=notes.map(n=>n.text+' — '+n.mean).join('\n');
+  try{navigator.clipboard.writeText(t);$('copyNotes').textContent='복사했어요'}catch(e){}
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')hidePop()});
 addEventListener('keydown',e=>{
   if(e.target.closest('input,textarea,select,dialog'))return;
   if(e.code==='Space'){e.preventDefault();$('play').click()}
@@ -452,7 +541,7 @@ $('impGo').onclick=()=>{
 function fillSel(){$('lesson').innerHTML=LESSONS.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join('')}
 $('lesson').onchange=e=>{const l=LESSONS.find(l=>l.id===e.target.value);try{history.replaceState(null,'','#'+l.id)}catch(err){}build(l)};
 
-fillSel();setSpeed(1);setGap(gap);setReps(reps);
+updNoteCount();fillSel();setSpeed(1);setGap(gap);setReps(reps);
 const first=LESSONS.find(l=>'#'+l.id===location.hash)||LESSONS[LESSONS.length-1];$('lesson').value=first.id;build(first);requestAnimationFrame(tick);
 }
 </script>
