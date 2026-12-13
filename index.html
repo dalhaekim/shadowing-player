@@ -88,6 +88,18 @@ aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-h
 .filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 6px}
 .note{font-size:13px;color:var(--dim);padding:8px 16px}
 
+.ck{border-radius:6px;padding:1px 3px;transition:background .12s,color .12s}
+.sep{color:var(--line);font-weight:400}
+.en .ck .w{color:inherit}
+.en .ck.said{color:var(--ink)}
+.en .ck.now{color:#111;background:var(--acc2);box-shadow:0 0 0 3px var(--acc2)}
+.en .ck.now .x{color:#111;text-decoration:underline 2px}
+.en .ck.said .x{color:var(--acc)}
+.seg.cur .e .ck{color:var(--mute)}.seg.cur .e .ck.said{color:var(--ink)}
+.seg.cur .e .ck.now{color:#111;background:var(--acc2);box-shadow:0 0 0 2px var(--acc2)}
+.seg.cur .e .ck .w{color:inherit;background:none;box-shadow:none}
+.ck.sel{outline:2px solid var(--acc);outline-offset:2px}
+#tip{font-size:14px;color:var(--acc);min-height:22px;margin-top:6px}
 .seg .e .w{cursor:pointer;border-radius:4px}
 .seg .e .w:hover{background:color-mix(in srgb,var(--acc) 22%,transparent)}
 .w.sel{outline:2px solid var(--acc);outline-offset:1px}
@@ -129,7 +141,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
       <div id="yt"></div>
       <div class="empty"><div><p id="emptyMsg"></p><label class="pick">영상 파일 고르기<input type="file" id="pickVid" accept="video/*,audio/*" hidden></label></div></div>
     </div>
-    <div class="sub" id="sub"><div class="ko" id="ko"></div><div class="en" id="en"></div></div>
+    <div class="sub" id="sub"><div class="ko" id="ko"></div><div class="en" id="en"></div><div id="tip"></div></div>
     <div class="bar">
       <div id="prog" title="클릭해서 이동"><s id="lseg" hidden></s><i id="pfill"></i></div>
       <button id="prev" title="이전 문장 (←)">⏮</button>
@@ -162,7 +174,10 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
       <button id="shLate" title="글자가 소리보다 먼저 나가면 누르세요">글자 더 늦게</button>
     </div>
     <div class="bar">
-      <span class="lab">자막 가리기</span>
+      <span class="lab">강조 단위</span>
+      <button id="ckOn" title="같이 이어서 말하는 묶음 단위로 강조">발화 묶음</button>
+      <button id="ckOff" title="단어 하나씩 강조">단어</button>
+      <span class="lab" style="margin-left:8px">자막 가리기</span>
       <button id="hideKo">한국어</button>
       <button id="hideEn">영어</button>
       <span class="lab" style="margin-left:auto"><kbd>Space</kbd> 재생 <kbd>←</kbd><kbd>→</kbd> 문장 <kbd>R</kbd> 반복 <kbd>S</kbd><kbd>D</kbd> 속도</span>
@@ -195,7 +210,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   </div>
 </dialog>
 
-<script src="lessons.js?v=5"></script>
+<script src="lessons.js?v=6"></script>
 <script>
 {
 const LESSONS=window.LESSONS||[];
@@ -236,7 +251,7 @@ const norm=s=>s.toLowerCase().replace(/[^a-z0-9'\-]/g,'');
 const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch(e){}}};
 
-let L=null,S=[],cur=-1,tab='script',filt='all',sel=null;
+let L=null,S=[],cur=-1,tab='script',filt='all',sel=null,chunk=store.get('sh.chunk',true);
 let notes=store.get('sh.notes',[]);
 let loop=null,gap=store.get('sh.gap',0),reps=store.get('sh.reps',0),done=0,waiting=false,timer=0;
 let speed=1,hideKo=false,hideEn=false;
@@ -253,7 +268,7 @@ function build(lesson){
       ws.forEach(w=>{words.push({w,t:t+(nt-t)*acc/tot});acc+=w.length+1});
     });
     const s=g.c.length?g.c[0][0]:(i?lesson.segs[i-1].e:0);
-    return {i,s,e:g.e,ko:g.ko||'',hi:g.hi||'',words,x:new Set()};
+    return {i,s,e:g.e,ko:g.ko||'',hi:g.hi||'',words,x:new Set(),k:g.k&&g.k.length?g.k:null,kt:g.kt||{}};
   });
   (lesson.exps||[]).forEach((x,k)=>{
     x.k=k;x.segs=[];
@@ -290,7 +305,15 @@ function segAt(t){
   for(let i=S.length-1;i>=0;i--)if(t>=S[i].s-0.05)return i;
   return 0;
 }
+function ckOf(g,j){let c=0;for(let q=0;q<g.k.length;q++)if(j>=g.k[q])c=q;return c}
+function ckRange(g,c){return [g.k[c],(c+1<g.k.length?g.k[c+1]:g.words.length)-1]}
 function enHtml(g,t){
+  if(chunk&&g.k)return g.k.map((st,c)=>{
+    const [a,b]=ckRange(g,c),t0=g.words[a].t,t1=b+1<g.words.length?g.words[b+1].t:Math.min(g.e,g.words[b].t+0.7);
+    let cc='ck';if(t!=null){if(t>=t1)cc+=' said';else if(t>=t0)cc+=' now'}
+    if(sel&&sel.i===g.i&&sel.j0!=null&&a>=sel.j0&&b<=sel.j1)cc+=' sel';
+    return '<span class="'+cc+'">'+g.words.slice(a,b+1).map((o,q)=>'<span class="w'+(g.x.has(a+q)?' x':'')+'" data-j="'+(a+q)+'">'+esc(o.w)+'</span>').join(' ')+'</span>';
+  }).join('<span class="sep"> / </span>');
   return g.words.map((o,j)=>{
     let c='w';
     if(t!=null){const nt=j+1<g.words.length?g.words[j+1].t:Math.min(g.e,o.t+0.7);if(t>=nt)c+=' said';else if(t>=o.t)c+=' now'}
@@ -375,8 +398,9 @@ function tick(){
   if(S.length){
     const i=segAt(t);showSeg(i);
     const g=S[i];let wi=-1;for(let j=0;j<g.words.length;j++)if(t>=g.words[j].t)wi=j;
-    const key=i+':'+wi+':'+(t>=g.e);
-    if(key!==lastKey){lastKey=key;const hh=enHtml(g,t);$('en').innerHTML=hh;
+    const ci=chunk&&g.k&&wi>=0?ckOf(g,wi):-1;
+    const key=i+':'+wi+':'+(t>=g.e)+':'+chunk;
+    if(key!==lastKey){lastKey=key;const hh=enHtml(g,t);$('en').innerHTML=hh;$('tip').textContent=ci>=0&&g.kt[ci]?'🔗 '+g.kt[ci]:'';
       const row=document.querySelector('.seg[data-i="'+i+'"] .e');if(row)row.innerHTML=hh;}
   }
   const lab=(v.paused&&!waiting)?'▶ 재생':'❚❚ 정지';if($('play').textContent!==lab)$('play').textContent=lab;
@@ -405,6 +429,8 @@ $('reps').onclick=e=>{const b=e.target.closest('[data-r]');if(b)setReps(+b.datas
 $('loopSeg').onclick=()=>loop?setLoop(0,0):loopSeg(cur);
 $('setA').onclick=()=>{A=tt();loop=null;renderLoop()};
 $('setB').onclick=()=>{if(A==null){A=0}const b=tt();setLoop(Math.min(A,b),Math.max(A,b),'A–B 구간');A=null;if(loop){seek(loop.a);play()}};
+function setChunk(on){chunk=on;store.set('sh.chunk',on);$('ckOn').classList.toggle('on',on);$('ckOff').classList.toggle('on',!on);lastKey='';hidePop();if(tab==='script')renderList()}
+$('ckOn').onclick=()=>setChunk(true);$('ckOff').onclick=()=>setChunk(false);
 $('shEarly').onclick=()=>{setShift(shift+0.1);lastKey=''};
 $('shLate').onclick=()=>{setShift(shift-0.1);lastKey=''};
 $('loopOff').onclick=()=>{A=null;setLoop(0,0);clearTimeout(timer);waiting=false};
@@ -422,9 +448,9 @@ $('list').onclick=e=>{
   if(e.target.closest('#copyNotes')){copyNotes();return}
   const row=e.target.closest('.seg');if(!row)return;
   const i=+row.dataset.i,w=e.target.closest('.w');
-  if(w){const j=+w.dataset.j;
-    if(e.shiftKey&&sel&&sel.i===i&&sel.j0!=null)sel={i,j0:Math.min(sel.j0,j),j1:Math.max(sel.j1,j)};
-    else sel={i,j0:j,j1:j};
+  if(w){const j=+w.dataset.j,g=S[i];let [a,b]=chunk&&g.k?ckRange(g,ckOf(g,j)):[j,j];
+    if(e.shiftKey&&sel&&sel.i===i&&sel.j0!=null)sel={i,j0:Math.min(sel.j0,a),j1:Math.max(sel.j1,b)};
+    else sel={i,j0:a,j1:b};
   }else sel={i,j0:null,j1:null};
   pick();
 };
@@ -437,7 +463,8 @@ function selInfo(){
   let mean=ws.map(o=>gl[key(o.w)]).filter(Boolean).join(' / ');
   const hit=(g.sp||[]).find(s=>s.a<=sel.j1&&s.b>=sel.j0);let extra='';
   if(hit){const x=L.exps[hit.k];extra=(x.t==='must'?'필수 표현 · ':'자주 쓰는 표현 · ')+x.p+' = '+x.m+(x.n?' ('+x.n+')':'')}
-  return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind:ws.length>1?'구':'단어'};
+  let kind=ws.length>1?'구':'단어';if(chunk&&g.k&&g.k.includes(sel.j0)&&(sel.j1+1===g.words.length||g.k.includes(sel.j1+1))){kind='발화 묶음';const c=ckOf(g,sel.j0);if(g.kt[c]&&sel.j1===ckRange(g,c)[1])extra=(extra?extra+'\n':'')+'🔗 발음: '+g.kt[c]}
+  return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind};
 }
 let popReps=0;
 function pick(){
@@ -451,7 +478,7 @@ function showPop(s){
   const anchor=anchorEl();if(!anchor)return;
   const p=$('pop');p.hidden=false;
   const saved=notes.some(n=>n.lid===L.id&&n.text===s.text);
-  p.innerHTML='<button class="close" id="popX" aria-label="닫기">✕</button><div class="px">'+s.kind+(s.kind!=='문장'?' · Shift+클릭으로 범위 넓히기':'')+'</div><div class="pt">'+esc(s.text)+'</div><div class="pm">'+esc(s.mean)+'</div>'+(s.extra?'<div class="px">'+esc(s.extra)+'</div>':'')+
+  p.innerHTML='<button class="close" id="popX" aria-label="닫기">✕</button><div class="px">'+s.kind+(s.kind!=='문장'?' · Shift+클릭으로 범위 넓히기':'')+'</div><div class="pt">'+esc(s.text)+'</div><div class="pm">'+esc(s.mean)+'</div>'+(s.extra?'<div class="px" style="white-space:pre-line">'+esc(s.extra)+'</div>':'')+
    '<div class="pb"><span class="px">반복</span>'+[1,3,5,0].map(n=>'<button data-pr="'+n+'" class="'+(reps===n?'on':'')+'">'+(n?n+'번':'계속')+'</button>').join('')+'</div>'+
    '<div class="pb"><button id="popPlay">⟲ 다시</button><button id="popTts" title="기계 음성으로 듣기">🔊 발음</button><button id="popSave" class="'+(saved?'on':'')+'">'+(saved?'★ 저장됨':'☆ 노트에 저장')+'</button></div>';
   const r=anchor.getBoundingClientRect(),W=Math.min(340,innerWidth-24);
@@ -541,7 +568,7 @@ $('impGo').onclick=()=>{
 function fillSel(){$('lesson').innerHTML=LESSONS.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join('')}
 $('lesson').onchange=e=>{const l=LESSONS.find(l=>l.id===e.target.value);try{history.replaceState(null,'','#'+l.id)}catch(err){}build(l)};
 
-updNoteCount();fillSel();setSpeed(1);setGap(gap);setReps(reps);
+updNoteCount();$('ckOn').classList.toggle('on',chunk);$('ckOff').classList.toggle('on',!chunk);fillSel();setSpeed(1);setGap(gap);setReps(reps);
 const first=LESSONS.find(l=>'#'+l.id===location.hash)||LESSONS[LESSONS.length-1];$('lesson').value=first.id;build(first);requestAnimationFrame(tick);
 }
 </script>
