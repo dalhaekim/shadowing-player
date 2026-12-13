@@ -68,6 +68,7 @@ aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-h
 .seg.cur .e .x.now{background:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 .seg.cur .k{color:var(--ink)}
 .seg.inloop{box-shadow:inset 3px 0 0 var(--acc)}
+.spk{font-size:11px;color:var(--acc2)}
 .seg .t{font-size:12px;color:var(--dim);padding-top:3px;font-variant-numeric:tabular-nums}
 .seg .e{font-weight:600;line-height:1.45}
 .seg .k{font-size:14px;color:var(--dim);margin-top:2px}
@@ -131,6 +132,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
 <header>
   <h1>쉐도잉 플레이어</h1>
   <select id="lesson" aria-label="영상 선택"></select>
+  <select id="chap" aria-label="챕터로 이동"></select>
   <button id="openImp">+ 새 영상 불러오기</button>
 </header>
 <main>
@@ -210,7 +212,7 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   </div>
 </dialog>
 
-<script src="lessons.js?v=6"></script>
+<script src="lessons.js?v=7"></script>
 <script>
 {
 const LESSONS=window.LESSONS||[];
@@ -268,7 +270,7 @@ function build(lesson){
       ws.forEach(w=>{words.push({w,t:t+(nt-t)*acc/tot});acc+=w.length+1});
     });
     const s=g.c.length?g.c[0][0]:(i?lesson.segs[i-1].e:0);
-    return {i,s,e:g.e,ko:g.ko||'',hi:g.hi||'',words,x:new Set(),k:g.k&&g.k.length?g.k:null,kt:g.kt||{}};
+    return {i,s,e:g.e,host:!!g.host,ko:g.ko||'',hi:g.hi||'',words,x:new Set(),k:g.k&&g.k.length?g.k:null,kt:g.kt||{}};
   });
   (lesson.exps||[]).forEach((x,k)=>{
     x.k=k;x.segs=[];
@@ -297,7 +299,7 @@ function build(lesson){
   v.playbackRate=speed;
   $('expCount').textContent=(lesson.exps||[]).length?'('+lesson.exps.length+')':'';
   setShift(store.get('sh.shift.'+lesson.id,0));lastKey='';
-  renderList();showSeg(0,true);renderLoop();
+  fillChap();renderList();showSeg(0,true);renderLoop();
 }
 
 function rng(){if(L&&L.clip&&S.length)return [Math.max(0,S[0].s-1),S[S.length-1].e+1];return [0,v.duration||(S.length?S[S.length-1].e:1)]}
@@ -331,7 +333,7 @@ function showSeg(i,force){
   const old=document.querySelector('.seg[data-i="'+cur+'"] .e');
   if(old&&S[cur])old.innerHTML=enHtml(S[cur],null);
   cur=i;const g=S[i];if(!g)return;
-  $('ko').innerHTML=koHtml(g);
+  $('ko').innerHTML=(g.host?'<span class="spk" style="font-size:13px;display:block">진행자</span>':'')+(g.ko?koHtml(g):'<span style="font-size:15px;font-weight:500;color:var(--dim)">이 부분 번역은 준비 중이에요</span>');
   $('chip').innerHTML=(g.xs||[]).map(k=>{const x=L.exps[k];return '<span><b>'+(x.t==='must'?'필수':'자주 씀')+'</b>'+esc(x.p)+' · '+esc(x.m)+'</span>'}).join('');
   document.querySelectorAll('.seg.cur').forEach(n=>n.classList.remove('cur'));
   const row=document.querySelector('.seg[data-i="'+i+'"]');
@@ -341,7 +343,7 @@ function showSeg(i,force){
 function renderList(){
   const el=$('list');
   if(tab==='script'){
-    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+(sel&&sel.i===g.i&&sel.j0==null?' selrow':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s-(L.clip?rng()[0]:0))+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
+    el.innerHTML=S.map(g=>'<div class="seg'+(inLoop(g)?' inloop':'')+(g.i===cur?' cur':'')+(sel&&sel.i===g.i&&sel.j0==null?' selrow':'')+'" data-i="'+g.i+'"><span class="t">'+fmt(g.s-(L.clip?rng()[0]:0))+(g.host?'<br><span class="spk">진행자</span>':'')+'</span><div><div class="e">'+enHtml(g,null)+'</div><div class="k">'+esc(g.ko.replace(/\n/g,' '))+'</div></div><button data-loop="'+g.i+'" title="이 문장 반복 (Shift+클릭: 범위 넓히기)" aria-label="이 문장 반복">⟲</button></div>').join('');
   }else if(tab==='note'){
     renderNotes();
   }else{
@@ -506,7 +508,7 @@ function noteAct(a,id){
   if(a==='del'){notes=notes.filter(x=>x.id!==id);store.set('sh.notes',notes);updNoteCount();renderNotes();return}
   if(a==='tts'){speak(n.text);return}
   if(a==='play'){
-    if(!L||L.id!==n.lid){const l=LESSONS.find(x=>x.id===n.lid);if(!l)return;$('lesson').value=l.id;build(l)}
+    if(!L||(L.id!==n.lid&&!(L.aliases||[]).includes(n.lid))){const l=LESSONS.find(x=>x.id===n.lid||(x.aliases||[]).includes(n.lid));if(!l)return;$('lesson').value=l.id;build(l)}
     setLoop(n.a,n.b,'노트 “'+(n.text.length>24?n.text.slice(0,24)+'…':n.text)+'”');
     const go=()=>{seek(n.a);play()};if(mode==='yt'&&!ytReady)setTimeout(go,1500);else go();
   }
@@ -568,6 +570,8 @@ $('impGo').onclick=()=>{
   }catch(err){$('err').textContent=err.message}
 };
 function fillSel(){$('lesson').innerHTML=LESSONS.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join('')}
+function fillChap(){const c=L.chapters||[];$('chap').hidden=!c.length;$('chap').innerHTML='<option value="">챕터로 이동</option>'+c.map((x,n)=>'<option value="'+x.i+'">'+(n+1)+'. '+fmt(S[x.i].s)+(x.t?' · '+esc(x.t):'')+'</option>').join('')}
+$('chap').onchange=e=>{if(e.target.value!=='')goSeg(+e.target.value);e.target.value=''};
 $('lesson').onchange=e=>{const l=LESSONS.find(l=>l.id===e.target.value);try{history.replaceState(null,'','#'+l.id)}catch(err){}build(l)};
 
 updNoteCount();$('ckOn').classList.toggle('on',chunk);$('ckOff').classList.toggle('on',!chunk);fillSel();setSpeed(1);setGap(gap);setReps(reps);
