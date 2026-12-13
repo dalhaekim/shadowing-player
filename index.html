@@ -110,6 +110,10 @@ aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-h
 #pop .pt{font-weight:800;font-size:18px;padding-right:36px}
 #pop .pm{margin:4px 0 2px}
 #pop .px{font-size:13px;color:var(--dim)}
+#pop .ipa{font-size:15px;color:var(--acc);margin-top:2px}
+#pop .wchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+#pop .wchips button{min-height:32px;min-width:0;padding:0 8px;font-size:14px}
+#pop .back{border:0;background:transparent;padding:0;min-height:28px;color:var(--dim);font-size:13px}
 #pop .pb{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
 #pop .pb button{min-width:44px;padding:0 10px}
 #pop .close{position:absolute;right:8px;top:8px;min-height:36px;min-width:36px;padding:0;border:0;background:transparent;font-size:18px}
@@ -212,7 +216,8 @@ kbd{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   </div>
 </dialog>
 
-<script src="lessons.js?v=16"></script>
+<script src="dict.js?v=1"></script>
+<script src="lessons.js?v=17"></script>
 <script>
 {
 const LESSONS=window.LESSONS||[];
@@ -458,7 +463,7 @@ $('list').onclick=e=>{
 };
 function selInfo(){
   const g=S[sel.i];
-  if(sel.j0==null)return {text:g.words.map(o=>o.w).join(' '),mean:g.ko.replace(/\n/g,' '),a:g.s-0.2,b:g.e,kind:'문장'};
+  if(sel.j0==null)return {text:g.words.map(o=>o.w).join(' '),mean:g.ko.replace(/\n/g,' '),a:g.s-0.2,b:g.e,kind:'문장',i:sel.i,j0:0,j1:g.words.length-1};
   const ws=g.words.slice(sel.j0,sel.j1+1),text=ws.map(o=>o.w).join(' ').replace(/[.,?!]+$/,'');
   const a=ws[0].t-0.12,b=(sel.j1+1<g.words.length?g.words[sel.j1+1].t:Math.min(g.e,ws[ws.length-1].t+0.6))+0.12;
   const gl=L.gloss||{},key=w=>w.toLowerCase().replace(/[^a-z'\-]/g,'');
@@ -468,9 +473,18 @@ function selInfo(){
   if(hit){const x=L.exps[hit.k];extra=(x.t==='must'?'필수 표현 · ':'자주 쓰는 표현 · ')+x.p+' = '+x.m+(x.n?' ('+x.n+')':'')}
   let kind=ws.length>1?'구':'단어';if(chunk&&g.k&&g.k.includes(sel.j0)&&(sel.j1+1===g.words.length||g.k.includes(sel.j1+1))){kind='발화 묶음';const c=ckOf(g,sel.j0);if(g.kt[c]&&sel.j1===ckRange(g,c)[1])extra=(extra?extra+'\n':'')+'🔗 발음: '+g.kt[c]}
   if(ctx)extra=ctx+(extra?'\n'+extra:'');
-  return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind};
+  if(ws.length===1){const d=wordData(ws[0].w);if(!mean)mean=d.mean;return {text,mean:mean||'(뜻 정보 없음)',pron:d.ipa,extra,a,b,kind,i:sel.i,j0:sel.j0,j1:sel.j1}}
+  return {text,mean:mean||'(뜻 정보 없음)',extra,a,b,kind,i:sel.i,j0:sel.j0,j1:sel.j1};
 }
 let popReps=0;
+const wkey=w=>w.toLowerCase().replace(/[^a-z'\-]/g,'').replace(/^['\-]+|['\-]+$/g,'');
+function wordData(w){const k=wkey(w),D=window.DICT||{},gl=(L&&L.gloss)||{};const d=D[k]||D[k.replace(/'s$/,'')]||['',''];return {ipa:d[0],mean:gl[k]||d[1]||''}}
+function wordInfo(i,j,parent){
+  const g=S[i],o=g.words[j],text=o.w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g,'');
+  const a=o.t-0.12,b=(j+1<g.words.length?g.words[j+1].t:Math.min(g.e,o.t+0.6))+0.12;
+  const d=wordData(o.w);
+  return {text,mean:d.mean||'(뜻 정보 없음)',pron:d.ipa,extra:'문장: '+g.words.map(x=>x.w).join(' '),a,b,kind:'단어',i,j0:j,j1:j,parent};
+}
 function pick(){
   const s=selInfo();
   setLoop(s.a,s.b,s.kind+' “'+(s.text.length>24?s.text.slice(0,24)+'…':s.text)+'”');
@@ -482,17 +496,21 @@ function showPop(s){
   const anchor=anchorEl();if(!anchor)return;
   const p=$('pop');p.hidden=false;
   const saved=notes.some(n=>n.lid===L.id&&n.text===s.text);
-  p.innerHTML='<button class="close" id="popX" aria-label="닫기">✕</button><div class="px">'+s.kind+(s.kind!=='문장'?' · Shift+클릭으로 범위 넓히기':'')+'</div><div class="pt">'+esc(s.text)+'</div><div class="pm">'+esc(s.mean)+'</div>'+(s.extra?'<div class="px" style="white-space:pre-line">'+esc(s.extra)+'</div>':'')+
+  const multi=s.j1!=null&&s.j1>s.j0&&!s.parent;
+  p.innerHTML='<button class="close" id="popX" aria-label="닫기">✕</button>'+(s.parent?'<button class="back" id="popBack">← '+esc(s.parent.kind)+'(으)로 돌아가기</button>':'')+'<div class="px">'+s.kind+(s.kind!=='문장'&&!s.parent?' · Shift+클릭으로 범위 넓히기':'')+'</div><div class="pt">'+esc(s.text)+'</div>'+(s.pron?'<div class="ipa">/'+esc(s.pron)+'/</div>':'')+'<div class="pm">'+esc(s.mean)+'</div>'+(s.extra?'<div class="px" style="white-space:pre-line">'+esc(s.extra)+'</div>':'')+
+   (multi?'<div class="px" style="margin-top:8px">단어별 발음·뜻 보기</div><div class="wchips">'+S[s.i].words.slice(s.j0,s.j1+1).map((o,q)=>'<button data-wj="'+(s.j0+q)+'">'+esc(o.w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g,''))+'</button>').join('')+'</div>':'')+
    '<div class="pb"><span class="px">반복</span>'+[1,3,5,0].map(n=>'<button data-pr="'+n+'" class="'+(reps===n?'on':'')+'">'+(n?n+'번':'계속')+'</button>').join('')+'</div>'+
-   '<div class="pb"><button id="popPlay">⟲ 다시</button><button id="popTts" title="기계 음성으로 듣기">🔊 발음</button><button id="popSave" class="'+(saved?'on':'')+'">'+(saved?'★ 저장됨':'☆ 노트에 저장')+'</button></div>';
+   '<div class="pb"><button id="popPlay">'+(s.parent?'⟲ 이 단어만 반복':'⟲ 다시')+'</button><button id="popTts" title="기계 음성으로 듣기">🔊 발음</button><button id="popSave" class="'+(saved?'on':'')+'">'+(saved?'★ 저장됨':'☆ 노트에 저장')+'</button></div>';
   const r=anchor.getBoundingClientRect(),W=Math.min(340,innerWidth-24);
   let x=Math.min(Math.max(12,r.left),innerWidth-W-12),y=r.bottom+6;
   p.style.left=x+'px';p.style.top=y+'px';
   const ph=p.offsetHeight;if(y+ph>innerHeight-8)p.style.top=Math.max(8,r.top-ph-6)+'px';
   $('popX').onclick=hidePop;
-  $('popPlay').onclick=()=>{done=0;seek(loop?loop.a:s.a);play()};
+  $('popPlay').onclick=()=>{if(s.parent)setLoop(s.a,s.b,'단어 “'+s.text+'”');done=0;seek(loop?loop.a:s.a);play()};
+  if(s.parent)$('popBack').onclick=()=>{setLoop(s.parent.a,s.parent.b,s.parent.kind+' “'+(s.parent.text.length>24?s.parent.text.slice(0,24)+'…':s.parent.text)+'”');showPop(s.parent)};
+  p.querySelectorAll('[data-wj]').forEach(b=>b.onclick=()=>{const w=wordInfo(s.i,+b.dataset.wj,s);showPop(w);speak(w.text)});
   $('popTts').onclick=()=>speak(s.text);
-  $('popSave').onclick=()=>{if(!notes.some(n=>n.lid===L.id&&n.text===s.text)){notes.unshift({id:Date.now(),lid:L.id,title:L.title,text:s.text,mean:s.mean,extra:s.extra||'',a:s.a,b:s.b,kind:s.kind});store.set('sh.notes',notes);updNoteCount()}showPop(s)};
+  $('popSave').onclick=()=>{if(!notes.some(n=>n.lid===L.id&&n.text===s.text)){notes.unshift({id:Date.now(),lid:L.id,title:L.title,text:s.text,mean:s.mean,pron:s.pron||'',extra:s.extra||'',a:s.a,b:s.b,kind:s.kind});store.set('sh.notes',notes);updNoteCount()}showPop(s)};
   p.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>{setReps(+b.dataset.pr);done=0;seek(loop?loop.a:s.a);play();showPop(s)});
 }
 function hidePop(){$('pop').hidden=true;if(sel){sel=null;lastKey='';if(tab==='script'){document.querySelectorAll('.w.sel').forEach(n=>n.classList.remove('sel'));document.querySelectorAll('.selrow').forEach(n=>n.classList.remove('selrow'))}}}
@@ -501,7 +519,7 @@ function updNoteCount(){$('noteCount').textContent=notes.length?'('+notes.length
 function renderNotes(){
   const el=$('list');
   if(!notes.length){el.innerHTML='<p class="note">아직 저장한 노트가 없어요. 스크립트에서 단어나 문장을 누르고 ☆ 노트에 저장을 눌러 보세요.</p>';return}
-  el.innerHTML='<div class="filters"><button id="copyNotes">노트 전체 복사</button></div>'+notes.map(n=>'<div class="nt"><div><b>'+esc(n.text)+'</b><div class="m">'+esc(n.mean)+'</div>'+(n.extra?'<div class="s">'+esc(n.extra)+'</div>':'')+'<div class="s">'+esc(n.kind)+' · '+esc(n.title)+'</div></div><div class="acts"><button data-a="play" data-n="'+n.id+'" title="영상에서 듣기">▶</button><button data-a="tts" data-n="'+n.id+'" title="기계 음성">🔊</button><button data-a="del" data-n="'+n.id+'" title="지우기">✕</button></div></div>').join('')+'<p class="note">노트는 이 브라우저에 저장돼요. 다른 기기에서는 보이지 않아요.</p>';
+  el.innerHTML='<div class="filters"><button id="copyNotes">노트 전체 복사</button></div>'+notes.map(n=>'<div class="nt"><div><b>'+esc(n.text)+'</b>'+(n.pron?' <span class="s">/'+esc(n.pron)+'/</span>':'')+'<div class="m">'+esc(n.mean)+'</div>'+(n.extra?'<div class="s">'+esc(n.extra)+'</div>':'')+'<div class="s">'+esc(n.kind)+' · '+esc(n.title)+'</div></div><div class="acts"><button data-a="play" data-n="'+n.id+'" title="영상에서 듣기">▶</button><button data-a="tts" data-n="'+n.id+'" title="기계 음성">🔊</button><button data-a="del" data-n="'+n.id+'" title="지우기">✕</button></div></div>').join('')+'<p class="note">노트는 이 브라우저에 저장돼요. 다른 기기에서는 보이지 않아요.</p>';
 }
 function noteAct(a,id){
   const n=notes.find(x=>x.id===id);if(!n)return;
